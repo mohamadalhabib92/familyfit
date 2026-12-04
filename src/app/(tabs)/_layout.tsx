@@ -36,7 +36,6 @@ export default function TabsLayout() {
     onboarded: prefs.onboarded,
     trialDeclined: prefs.trialDeclined,
   });
-  if (dest === 'trial') return <LoadingState slow onRetry={reloadStorage} />;
   if (dest === 'auth') return <Redirect href="/auth" />;
   if (dest === 'onboarding') return <Redirect href="/onboarding" />;
   if (isTv()) return <Redirect href="/tv" />;

@@ -17,10 +17,17 @@ export type GateInput = {
 
 export type GateDest = 'trial' | 'auth' | 'onboarding' | 'app';
 
+/**
+ * Sans clés Supabase, l’accueil s’ouvre quand même. Les données restent sur l’appareil.
+ * Il n’y a pas d’écran « configuration manquante ».
+ */
 export function routeAfterReady(input: GateInput): GateDest {
   if (input.hasSession && (!input.hasFamily || !input.onboarded)) return 'onboarding';
-  if (!input.hasSession && !input.hasFamily && !input.supabaseConfigured && !input.trialDeclined) return 'trial';
   return 'app';
+}
+
+export function blocksOnMissingConfig(input: GateInput): boolean {
+  return routeAfterReady(input) !== 'app' && routeAfterReady(input) !== 'onboarding';
 }
 
 export type LocalState = {
@@ -51,6 +58,12 @@ export function signOut(state: LocalState): LocalState {
 export function finishOnboarding(state: LocalState): { state: LocalState; href: '/' } {
   const next: LocalState = { ...state, onboarded: true, trialDeclined: true, trialMode: false };
   return { state: next, href: '/' };
+}
+
+/** Identifiant à poser sur un événement. Vide ou absent : on n’écrit pas. */
+export function eventFamilyId(family: { id?: string | null } | null | undefined): string | null {
+  const id = family?.id?.trim();
+  return id ? id : null;
 }
 
 /** /onboarding?replace=1 sans session et sans Supabase renvoie à la connexion. */
@@ -86,8 +99,9 @@ export function runGateSelfTests(): { name: string; ok: boolean }[] {
   );
 
   check(
-    'première ouverture locale sans famille : essai, pas une boucle',
-    routeAfterReady({ supabaseConfigured: false, hasSession: false, hasFamily: false, onboarded: false, trialDeclined: false }) === 'trial',
+    'première ouverture sans clés : accueil local, pas un écran de configuration',
+    routeAfterReady({ supabaseConfigured: false, hasSession: false, hasFamily: false, onboarded: false, trialDeclined: false }) === 'app'
+      && blocksOnMissingConfig({ supabaseConfigured: false, hasSession: false, hasFamily: false, onboarded: false, trialDeclined: false }) === false,
   );
   check(
     'clés présentes et pas de session : l’accueil, sans compte',
@@ -105,5 +119,7 @@ export function runGateSelfTests(): { name: string; ok: boolean }[] {
     'session et famille prêtes : app',
     routeAfterReady({ supabaseConfigured: false, hasSession: true, hasFamily: true, onboarded: true, trialDeclined: true }) === 'app',
   );
+  check('événement : identifiant de famille gardé', eventFamilyId({ id: 'fam_1' }) === 'fam_1');
+  check('événement : famille absente ou identifiant vide', eventFamilyId(null) === null && eventFamilyId({ id: '  ' }) === null && eventFamilyId(undefined) === null);
   return out;
 }
