@@ -17,10 +17,17 @@ export type GateInput = {
 
 export type GateDest = 'trial' | 'auth' | 'onboarding' | 'app';
 
+/**
+ * Sans clés Supabase, l’accueil s’ouvre quand même. Les données restent sur l’appareil.
+ * Il n’y a pas d’écran « configuration manquante ».
+ */
 export function routeAfterReady(input: GateInput): GateDest {
   if (input.hasSession && (!input.hasFamily || !input.onboarded)) return 'onboarding';
-  if (!input.hasSession && !input.hasFamily && !input.supabaseConfigured && !input.trialDeclined) return 'trial';
   return 'app';
+}
+
+export function blocksOnMissingConfig(input: GateInput): boolean {
+  return routeAfterReady(input) !== 'app' && routeAfterReady(input) !== 'onboarding';
 }
 
 export type LocalState = {
@@ -92,8 +99,9 @@ export function runGateSelfTests(): { name: string; ok: boolean }[] {
   );
 
   check(
-    'première ouverture locale sans famille : essai, pas une boucle',
-    routeAfterReady({ supabaseConfigured: false, hasSession: false, hasFamily: false, onboarded: false, trialDeclined: false }) === 'trial',
+    'première ouverture sans clés : accueil local, pas un écran de configuration',
+    routeAfterReady({ supabaseConfigured: false, hasSession: false, hasFamily: false, onboarded: false, trialDeclined: false }) === 'app'
+      && blocksOnMissingConfig({ supabaseConfigured: false, hasSession: false, hasFamily: false, onboarded: false, trialDeclined: false }) === false,
   );
   check(
     'clés présentes et pas de session : l’accueil, sans compte',

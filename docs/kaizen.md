@@ -39,3 +39,39 @@ Tests : `showDevSurfaces(false)` est faux (`scripts/test-polish.mjs`).
 ### Intensité
 
 Les séances progressives sont déjà échauffement → montée → intense → retour (`src/lib/progression.ts`). Le programme filmé est déjà warmup → main → cooldown (`src/lib/training/engine.ts`). Rien à réordonner cette semaine.
+
+## 2026-12-04
+
+Branche `cursor/a-plus-plus-7ac6` (PR 9). Pas de build, pas de soumission, pas de merge vers `main`.
+
+### 1. Plus d’écran « configuration manquante » au premier lancement
+
+Avant : sans clés Supabase, sans session et sans famille, `routeAfterReady` renvoyait `trial`. Les onglets affichaient alors un chargement plein écran (`dest === 'trial'`), avant même la famille d’exemple. L’appel réseau sans clés disait « Supabase n’est pas configuré ».
+
+Après : le premier lancement ouvre l’accueil. Les données restent sur l’appareil, l’ensemencement d’essai ne change pas de clés. `blocksOnMissingConfig` est faux. Le message d’appel dit que les séances restent sur l’appareil.
+
+Fichiers : `src/lib/gate.ts`, `src/app/(tabs)/_layout.tsx`, `src/lib/supabase.ts`.
+
+Tests : `scripts/test-kaizen-2026-12-04.mjs`, et le contrôle de route dans `scripts/test-gate.mjs`.
+
+### 2. Preuve de synchro entre deux appareils
+
+Avant : aucun scénario ne montrait un enregistrement partir d’un appareil et arriver sur l’autre.
+
+Après : `src/lib/deviceSync.ts` tient deux mémoires (`phone`, `tv`) et un bus. La livraison est une file : tant qu’elle n’est pas vidée, la télé ne voit rien ; au `flush`, elle a le même enregistrement. Une note ajoutée sur la télé revient au téléphone sans effacer un champ inconnu (`cityFuture`). Une révision plus ancienne ne remplace pas le disque. Aucune clé `@familyfit/` , aucun appel réseau, aucun projet Supabase.
+
+Fichiers : `src/lib/deviceSync.ts`, `scripts/test-kaizen-2026-12-04.mjs`.
+
+Tests : `runDeviceSyncProof()`.
+
+Limite : ce n’est pas deux téléphones physiques, ni le projet hébergé. C’est la preuve du protocole en mémoire.
+
+### 3. Balayage scripté du focus TV
+
+Avant : les jetons du focus étaient testés, pas un parcours de télécommande.
+
+Après : `sweepTvFocus` part du bouton préféré et applique droite, bas, gauche. Le salon d’essai va de Commencer à Famille, Réglages, Moussa, Lina, Mobilité, Jambes. Le nœud `rail-vide` (`mount: false`) n’est jamais le focus. La plaque du focus reste crème `#F4EBD9`, encre `#0E2A22`, cuivre `#C8875A`, 3 pt, échelle 1,05.
+
+Fichiers : `src/lib/tvFocus.ts`, `scripts/test-kaizen-2026-12-04.mjs`.
+
+Tests : le chemin `commencer>famille>reglages>moussa>lina>mobilite>jambes`.

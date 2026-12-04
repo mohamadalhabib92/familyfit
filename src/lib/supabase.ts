@@ -19,7 +19,7 @@ export const isPhone = (s: string) => /^\+[1-9]\d{7,14}$/.test(s.replace(/[\s.-]
 export const normContact = (s: string, ch: Channel) => (ch === 'email' ? s.trim().toLowerCase() : s.replace(/[\s.-]/g, ''));
 
 async function call(path: string, body: unknown, token?: string) {
-  if (!supabaseConfigured) throw new OtpError('config', 'Supabase n’est pas configuré.');
+  if (!supabaseConfigured) throw new OtpError('config', 'Les séances restent sur cet appareil. La connexion par code n’est pas activée.');
   let r: Response;
   try {
     r = await fetch(`${SUPABASE_URL.value!.replace(/\/$/, '')}${path}`, {
