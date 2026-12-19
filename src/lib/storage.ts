@@ -3,21 +3,28 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { canPersist, noteLoadFinished, noteLoadStarted, shouldApplyLoad } from './persistGuard';
 import {
   QUARANTINE_KEY,
+  RESTORE_BACKUP_KEY,
   SCHEMA_META_KEY,
   WRITE_FAILURE_MESSAGE,
   appendQuarantine,
   buildSnapshot,
+  diskAfterRestore,
+  isReadableFitness,
   payloadWriteAllowed,
+  planRestore,
+  redactCorruptRaw,
   WRITE_REFUSED_MESSAGE,
   recordRefusedEdit,
   retainUnknown,
   shouldAdoptHydration,
+  stripSecretsFromExport,
   trackAfterEdit,
   trackAfterLoad,
   trackAfterWrite,
   valueAfterLoad,
   withUnsavedExport,
   type QuarantineReason,
+  type RestorePlan,
   type Snapshot,
   type TrackedKey,
   type UnsavedExport,
@@ -42,7 +49,9 @@ export async function loadJSON<T>(key: string, fallback: T): Promise<LoadOutcome
     const raw = await AsyncStorage.getItem(PREFIX + key);
     if (raw == null) return { ok: true, value: fallback };
     try {
-      return { ok: true, value: JSON.parse(raw) as T };
+      const value = JSON.parse(raw) as T;
+      if (key === 'fitness' && !isReadableFitness(value)) return { ok: false, reason: 'corrupt', raw };
+      return { ok: true, value };
     } catch {
       return { ok: false, reason: 'corrupt', raw };
     }
@@ -131,6 +140,9 @@ export function resetWriteTracker(): void {
 
 async function writeNow<T>(key: string, value: T, previous: T | undefined): Promise<SaveResult> {
   if (!canPersist(key)) return { ok: false, skipped: true, error: 'Lecture non terminée' };
+  if (key === 'fitness' && !isReadableFitness(value)) {
+    return { ok: false, skipped: true, error: 'Historique fitness illisible. L’ancienne copie reste sur l’appareil.' };
+  }
   if (writesAreBlocked()) {
     const existing = tracked.get(key);
     tracked.set(key, recordRefusedEdit(existing, key, previous, value, diskCleared && !existing));
@@ -217,6 +229,59 @@ export async function exportAll(): Promise<Record<string, unknown>> {
   const pairs = await AsyncStorage.multiGet(keys);
   const out: Record<string, unknown> = {};
   for (const [k, v] of pairs) {
+    const name = k.slice(PREFIX.length);
+    if (name === 'session') continue;
+    try {
+      out[name] = v ? stripSecretsFromExport(JSON.parse(v)) : null;
+    } catch {
+      out[name] = v ? redactCorruptRaw(v) : v;
+    }
+  }
+  return stripSecretsFromExport(out) as Record<string, unknown>;
+}
+
+async function writeDiskKey(key: string, value: unknown): Promise<void> {
+  await AsyncStorage.setItem(PREFIX + key, JSON.stringify(value));
+}
+
+/**
+ * Restaure un instantané. L’état actuel est d’abord copié sous restoreBackup.
+ * La session locale n’est jamais remplacée. En cas d’échec, on réécrit la copie.
+ */
+export async function restoreFromJson(raw: string): Promise<{ ok: true; backup: Record<string, unknown> } | { ok: false; error: string }> {
+  const current = await exportAllUnredacted();
+  const plan = planRestore(current, raw);
+  if (!plan.ok) return plan;
+  try {
+    await writeDiskKey(RESTORE_BACKUP_KEY, { at: new Date().toISOString(), data: plan.backup });
+  } catch {
+    return { ok: false, error: 'La copie de sauvegarde n’a pas pu être écrite. Rien n’a été remplacé.' };
+  }
+  try {
+    const next = diskAfterRestore(current, plan);
+    for (const [key, value] of Object.entries(next)) {
+      if (key === 'session' || key === RESTORE_BACKUP_KEY) continue;
+      await writeDiskKey(key, value);
+    }
+    return { ok: true, backup: plan.backup };
+  } catch {
+    try {
+      for (const [key, value] of Object.entries(plan.backup)) {
+        if (key === 'session') continue;
+        await writeDiskKey(key, value);
+      }
+    } catch {
+      // La copie restoreBackup reste sur l’appareil.
+    }
+    return { ok: false, error: 'La restauration a échoué. La copie d’avant restauration est toujours sur cet appareil.' };
+  }
+}
+
+async function exportAllUnredacted(): Promise<Record<string, unknown>> {
+  const keys = (await AsyncStorage.getAllKeys()).filter((k) => k.startsWith(PREFIX));
+  const pairs = await AsyncStorage.multiGet(keys);
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of pairs) {
     try {
       out[k.slice(PREFIX.length)] = v ? JSON.parse(v) : null;
     } catch {
@@ -225,6 +290,8 @@ export async function exportAll(): Promise<Record<string, unknown>> {
   }
   return out;
 }
+
+export type { RestorePlan };
 
 /** Instantané du disque, plus les brouillons non écrits. Le condensé porte seulement le disque. */
 export async function exportSnapshot(exportedAt = new Date().toISOString()): Promise<Snapshot & { unsaved: UnsavedExport[] }> {

@@ -11,7 +11,7 @@ writeFileSync(f, js);
 const m = await import(f);
 
 const fixture = JSON.parse(readFileSync(new URL('./fixtures/legacy-disk-v0.json', import.meta.url), 'utf8'));
-const res = [...m.runPreservationSelfTests(), ...m.runWriteFailureTests(), ...m.auditFixture(fixture)];
+const res = [...m.runPreservationSelfTests(), ...m.runWriteFailureTests(), ...m.auditFixture(fixture), ...m.runHardeningSelfTests()];
 for (const r of res) console.log(r.ok ? '✓' : '✗', r.name);
 
 const data = readFileSync(new URL('../src/lib/data.tsx', import.meta.url), 'utf8');

@@ -13,6 +13,17 @@ export const LOCALES: Locale[] = ['fr', 'en', 'de', 'ar'];
 export type L10n = Record<Locale, string>;
 export type CoachId = 'lina' | 'noor' | 'pico' | 'sami';
 export const COACH_IDS: CoachId[] = ['lina', 'noor', 'pico', 'sami'];
+export const ROSTER_JOURNAL_IDS = [
+  'coach-homme',
+  'coach-femme',
+  'coach-femme-voilee',
+  'coach-afrique-ouest',
+  'coach-asie',
+  'coach-maghreb',
+  'coach-papa-garcon',
+] as const;
+export type RosterJournalId = (typeof ROSTER_JOURNAL_IDS)[number];
+export type JournalCoachId = CoachId | RosterJournalId;
 
 export type Block = {
   phase: Phase;
@@ -339,10 +350,27 @@ export function guidedAllowed(member: { isMinor: boolean; guidedWorkouts?: boole
   return member.guidedWorkouts !== false;
 }
 
+/** Sans fiche, la séance du jour reste ouverte. Avec une fiche, guidedAllowed s’applique. */
+export function filmedSessionAllowed(member: { isMinor: boolean; guidedWorkouts?: boolean } | null | undefined): boolean {
+  if (!member) return true;
+  return guidedAllowed(member);
+}
+
+export function isJournalCoachId(value: unknown): value is JournalCoachId {
+  return typeof value === 'string' && ((COACH_IDS as readonly string[]).includes(value) || (ROSTER_JOURNAL_IDS as readonly string[]).includes(value));
+}
+
+/** Coach du journal : valeur configurée, sinon le coach déjà choisi, jamais un nom inventé hors catalogue. */
+export function journalCoachId(value: unknown, configured: unknown): JournalCoachId {
+  if (isJournalCoachId(value)) return value;
+  if (isJournalCoachId(configured)) return configured;
+  return COACH_IDS[0] ?? 'lina';
+}
+
 export type WorkoutLog = {
   id: string;
   routineId: string;
-  coachId: CoachId;
+  coachId: JournalCoachId;
   memberIds: string[];
   date: string;
   completedAt: string;
@@ -532,6 +560,8 @@ export function runWorkoutSelfTests(): { name: string; ok: boolean }[] {
 
   check('mineur sans accord : pas de séance guidée', guidedAllowed({ isMinor: true }) === false && guidedAllowed({ isMinor: true, guidedWorkouts: true }) === true);
   check('adulte guidé par défaut, refus explicite respecté', guidedAllowed({ isMinor: false }) === true && guidedAllowed({ isMinor: false, guidedWorkouts: false }) === false);
+  check('séance filmée : sans fiche ouverte, mineur sans accord fermé', filmedSessionAllowed(null) === true && filmedSessionAllowed({ isMinor: true }) === false && filmedSessionAllowed({ isMinor: true, guidedWorkouts: true }) === true);
+  check('journal : coach filmé gardé, repli = coach configuré', journalCoachId('coach-femme', 'noor') === 'coach-femme' && journalCoachId('inconnu', 'sami') === 'sami' && journalCoachId(null, null) === COACH_IDS[0]);
   check('âge inconnu : enfant au plus doux, adulte sinon', defaultAgeBand({ isMinor: true }) === '4-7' && defaultAgeBand({ isMinor: false, ageBand: 'nope' }) === 'adult' && defaultAgeBand({ isMinor: true, ageBand: 'senior' }) === 'senior');
 
   check('série de 3 jours, y compris si aujourd’hui n’est pas encore fait', streakEnding(['2026-11-13', '2026-11-14', '2026-11-15'], '2026-11-15') === 3 && streakEnding(['2026-11-13', '2026-11-14'], '2026-11-15') === 2 && streakEnding(['2026-11-13'], '2026-11-15') === 0);

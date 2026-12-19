@@ -75,3 +75,19 @@ Après : `sweepTvFocus` part du bouton préféré et applique droite, bas, gauch
 Fichiers : `src/lib/tvFocus.ts`, `scripts/test-kaizen-2026-12-04.mjs`.
 
 Tests : le chemin `commencer>famille>reglages>moussa>lina>mobilite>jambes`.
+
+## 2026-12-19
+
+Branche `cursor/week1-security-hardening-b61a`, depuis `cursor/a-plus-plus-7ac6` (PR 9). Pas de merge vers `main`, pas de déploiement.
+
+### 1. L’export JSON ne porte plus la session
+
+L’instantané retire la clé `session`, les jetons d’accès et de rafraîchissement, et les secrets. Le brut d’une clé illisible est masqué de la même façon.
+
+### 2. Séances filmées et salon : `guidedAllowed`
+
+Un mineur sans accord parental ne lance plus la séance filmée, ni sur le téléphone ni sur Apple TV. Le journal enregistre le coach réellement choisi.
+
+### 3. Historique fitness et Santé
+
+Un JSON fitness illisible ou sans `logs` est mis de côté, jamais remplacé par un historique vide. La restauration sauvegarde d’abord l’état actuel. Le texte Santé dit si HealthKit est vraiment disponible.

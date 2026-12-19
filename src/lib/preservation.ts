@@ -1,8 +1,8 @@
 /**
  * Conservation des données locales FamilyFit.
  * Version de schéma, champs inconnus, quarantaine, instantané.
- * Aucune restauration ici : un futur basculement devra comparer
- * comptes et condensé sur une copie isolée, puis pouvoir revenir en arrière.
+ * L’export retire la session et les jetons. Une restauration écrit
+ * d’abord une copie de l’état actuel, puis seulement les contenus.
  */
 
 export const STORAGE_SCHEMA_VERSION = 1;
@@ -26,9 +26,29 @@ export const DATA_KEYS = [
 
 export const QUARANTINE_KEY = 'quarantine';
 export const SCHEMA_META_KEY = 'schemaMeta';
+/** Copie de l’état local écrite avant une restauration. Hors DATA_KEYS. */
+export const RESTORE_BACKUP_KEY = 'restoreBackup';
 
 export const SNAPSHOT_NOTE =
-  'Instantané local des clés FamilyFit présentes sur cet appareil. Ce fichier n’est pas une restauration. Un basculement ultérieur exige un instantané vérifié, une restauration isolée, la comparaison des comptes et du condensé, puis un retour arrière possible. Aucune promesse de perte nulle.';
+  'Instantané local des clés FamilyFit présentes sur cet appareil. La session et les jetons d’authentification sont retirés. Une restauration depuis ce fichier sauvegarde d’abord l’état actuel, puis réécrit les contenus. Aucune promesse de perte nulle.';
+
+/** Clés et champs qui ne doivent jamais quitter l’appareil dans un fichier. */
+export const EXPORT_SECRET_KEYS = [
+  'session',
+  'accessToken',
+  'refreshToken',
+  'access_token',
+  'refresh_token',
+  'idToken',
+  'id_token',
+  'otp',
+  'demoOtp',
+  'password',
+  'secret',
+  'secrets',
+] as const;
+
+const SECRET_KEY_SET = new Set<string>(EXPORT_SECRET_KEYS);
 
 export type QuarantineReason = 'corrupt' | 'reset-confirmed';
 
@@ -141,6 +161,38 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
 }
 
+function isSecretKey(key: string): boolean {
+  if (SECRET_KEY_SET.has(key)) return true;
+  return /^(access|refresh|id)?[_-]?token$/i.test(key) || /secret|password|authorization/i.test(key);
+}
+
+/** Retire la session, les jetons et les secrets. Le reste du contenu est gardé. */
+export function stripSecretsFromExport(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map((item) => stripSecretsFromExport(item));
+  if (!isPlainObject(value)) return value;
+  const out: Record<string, unknown> = {};
+  for (const [key, nested] of Object.entries(value)) {
+    if (isSecretKey(key)) continue;
+    out[key] = stripSecretsFromExport(nested);
+  }
+  return out;
+}
+
+/** Un historique fitness lisible a au moins un tableau `logs`. Sinon on ne l’écrase pas. */
+export function isReadableFitness(value: unknown): boolean {
+  return isPlainObject(value) && Array.isArray(value.logs);
+}
+
+export function redactCorruptRaw(raw: string): string {
+  try {
+    return JSON.stringify(stripSecretsFromExport(JSON.parse(raw)));
+  } catch {
+    return raw
+      .replace(/"(accessToken|refreshToken|access_token|refresh_token|idToken|id_token)"\s*:\s*"[^"]*"/g, '"$1":"[retiré]"')
+      .replace(/"session"\s*:\s*\{[\s\S]*?\}/g, '"session":"[retiré]"');
+  }
+}
+
 /**
  * Une mise à jour partielle garde les champs que la nouvelle valeur ne cite pas.
  * Une liste ne réinsère pas les éléments retirés : le retrait voulu reste possible.
@@ -250,20 +302,65 @@ export function diskAfterConfirmedWipe(): Record<string, unknown> {
 }
 
 export function buildSnapshot(data: Record<string, unknown>, exportedAt: string): Snapshot {
+  const safe = stripSecretsFromExport(data) as Record<string, unknown>;
   const counts: Record<string, number | null> = {};
-  for (const [key, value] of Object.entries(data)) counts[key] = countStored(value);
-  const quarantine = Array.isArray(data[QUARANTINE_KEY]) ? data[QUARANTINE_KEY].filter(isQuarantineEntry) : [];
+  for (const [key, value] of Object.entries(safe)) counts[key] = countStored(value);
+  const quarantine = Array.isArray(safe[QUARANTINE_KEY]) ? safe[QUARANTINE_KEY].filter(isQuarantineEntry) : [];
   return {
     app: 'familyfit',
     kind: 'local-snapshot',
     schemaVersion: STORAGE_SCHEMA_VERSION,
     exportedAt,
     counts,
-    sha256: sha256Hex(stableStringify(data)),
+    sha256: sha256Hex(stableStringify(safe)),
     note: SNAPSHOT_NOTE,
-    data,
+    data: safe,
     quarantine,
   };
+}
+
+export type RestorePlan =
+  | { ok: false; error: string }
+  | {
+    ok: true;
+    backup: Record<string, unknown>;
+    next: Record<string, unknown>;
+    keepSession: unknown;
+  };
+
+/**
+ * Prépare une restauration : copie de l’état actuel, contenus importés sans
+ * session ni jetons. Un historique fitness illisible refuse tout le plan.
+ */
+export function planRestore(current: Record<string, unknown>, incomingRaw: string): RestorePlan {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(incomingRaw);
+  } catch {
+    return { ok: false, error: 'Le fichier n’est pas un JSON lisible. Rien n’a été remplacé.' };
+  }
+  if (!isPlainObject(parsed)) return { ok: false, error: 'Le fichier n’est pas un instantané FamilyFit. Rien n’a été remplacé.' };
+  const payload = isPlainObject(parsed.data) ? parsed.data : parsed;
+  const incoming = stripSecretsFromExport(payload) as Record<string, unknown>;
+  if ('fitness' in incoming && incoming.fitness != null && !isReadableFitness(incoming.fitness)) {
+    return { ok: false, error: 'L’historique fitness du fichier est illisible. Rien n’a été remplacé.' };
+  }
+  const next: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(incoming)) {
+    if (key === 'session' || key === RESTORE_BACKUP_KEY || isSecretKey(key)) continue;
+    next[key] = value;
+  }
+  return {
+    ok: true,
+    backup: stripSecretsFromExport(current) as Record<string, unknown>,
+    next,
+    keepSession: current.session ?? null,
+  };
+}
+
+/** Applique un plan déjà validé. La session locale reste celle de l’appareil. */
+export function diskAfterRestore(current: Record<string, unknown>, plan: Extract<RestorePlan, { ok: true }>): Record<string, unknown> {
+  return { ...plan.next, session: plan.keepSession ?? current.session ?? null };
 }
 
 type DemoLike = { demo?: boolean; id: string };
@@ -371,7 +468,12 @@ export function simulateStorageWrite(disk: Record<string, string>, key: string, 
 export type UnsavedExport = { key: string; error: string; value: unknown };
 
 export function withUnsavedExport<T extends Snapshot>(snapshot: T, unsaved: UnsavedExport[]): T & { unsaved: UnsavedExport[] } {
-  return { ...snapshot, unsaved };
+  return {
+    ...snapshot,
+    unsaved: unsaved
+      .filter((row) => row.key !== 'session' && !isSecretKey(row.key))
+      .map((row) => ({ ...row, value: stripSecretsFromExport(row.value) })),
+  };
 }
 
 export function shouldSeedTrial(input: { ready: boolean; supabaseConfigured: boolean; hasSession: boolean; hasFamily: boolean; trialDeclined: boolean; writesPaused: boolean }): boolean {
@@ -443,8 +545,10 @@ export function auditFixture(disk: Record<string, unknown>): { name: string; ok:
   check('démo retirée, historique réel et champ inconnu gardés', cleanedEvents.some((e) => e.id === 'ev_real' && e.importedFrom === 'agenda-papier') && !cleanedEvents.some((e) => e.id === 'ev_demo') && cleanedSessions.some((s) => s.id === 'ses_real' && s.energyFuture === 'low') && cleaned.imports === disk.imports);
 
   const snap = buildSnapshot(disk, '2026-11-07T12:00:00.000Z');
-  check('instantané : comptes et condensé', snap.counts.events === (disk.events as unknown[]).length && snap.counts.imports === 1 && snap.sha256 === sha256Hex(stableStringify(disk)));
-  check('instantané : pas une restauration', snap.note.includes('n’est pas une restauration') && snap.note.includes('Aucune promesse de perte nulle') && !/perte nulle garantie|zéro perte/i.test(snap.note));
+  const exported = stripSecretsFromExport(disk) as Record<string, unknown>;
+  check('instantané : comptes et condensé', snap.counts.events === (disk.events as unknown[]).length && snap.counts.imports === 1 && snap.sha256 === sha256Hex(stableStringify(exported)));
+  check('instantané : session et jetons absents', snap.data.session === undefined && !JSON.stringify(snap).includes('futureTokenHint') && !JSON.stringify(snap).includes('accessToken'));
+  check('instantané : pas une restauration automatique', snap.note.includes('session et les jetons') && snap.note.includes('Aucune promesse de perte nulle') && !/perte nulle garantie|zéro perte/i.test(snap.note));
   check('pas de réensemencement après déconnexion si la famille est là', shouldSeedTrial({ ready: true, supabaseConfigured: false, hasSession: false, hasFamily: true, trialDeclined: false, writesPaused: false }) === false);
   check('pas de réensemencement tant que les écritures sont en pause', shouldSeedTrial({ ready: true, supabaseConfigured: false, hasSession: false, hasFamily: false, trialDeclined: false, writesPaused: true }) === false);
   return out;
@@ -506,7 +610,7 @@ export function runWriteFailureTests(): { name: string; ok: boolean }[] {
   check('effacement non confirmé : la mémoire saine reste', kept.reportedCleared === false && kept.memory === persisted);
   check('effacement confirmé : la mémoire vide est assumée', wipedMem.reportedCleared === true && wipedMem.memory !== persisted);
   const snap = withUnsavedExport(buildSnapshot({ prefs: persisted }, '2026-11-07T12:00:00.000Z'), [{ key: 'prefs', error: WRITE_FAILURE_MESSAGE, value: dirty }]);
-  check('export : condensé du disque, brouillon à part', snap.sha256 === sha256Hex(stableStringify({ prefs: persisted })) && snap.unsaved[0]?.value === dirty && (snap.data.prefs as Record<string, unknown>).cityFuture === undefined);
+  check('export : condensé du disque, brouillon à part', snap.sha256 === sha256Hex(stableStringify({ prefs: persisted })) && stableStringify(snap.unsaved[0]?.value) === stableStringify(dirty) && (snap.data.prefs as Record<string, unknown>).cityFuture === undefined);
   return out;
 }
 
@@ -518,5 +622,53 @@ export function runPreservationSelfTests(): { name: string; ok: boolean }[] {
   check('forme de métadonnée inconnue non écrasée', shouldStampSchema({ unexpected: true }) === false && shouldStampSchema(null) === true && shouldStampSchema({ version: 1, extra: 1 }) === false);
   const stamped = nextSchemaMeta({ version: 0, legacyNote: 'papier' }, '2026-11-07T00:00:00.000Z');
   check('montée de version garde legacyNote', stamped.version === 1 && stamped.legacyNote === 'papier');
+  return out;
+}
+
+export function runHardeningSelfTests(): { name: string; ok: boolean }[] {
+  const out: { name: string; ok: boolean }[] = [];
+  const check = (name: string, ok: boolean) => out.push({ name, ok });
+  const disk = {
+    session: { mode: 'supabase', userId: 'u1', accessToken: 'tok_live', refreshToken: 'ref_live', contact: 'a@b.c' },
+    fitness: { logs: [{ id: 'wo_1', durationSec: 60 }], weeklyGoalMin: 60 },
+    family: { id: 'fam_1', name: 'Ba' },
+    prefs: { locale: 'fr' },
+  };
+  const snap = buildSnapshot(disk, '2026-12-19T12:00:00.000Z');
+  const dumped = JSON.stringify(snap);
+  check('export : clé session absente', snap.data.session === undefined && snap.counts.session === undefined);
+  check('export : jetons absents du fichier', !dumped.includes('tok_live') && !dumped.includes('ref_live') && !dumped.includes('accessToken') && !dumped.includes('refreshToken'));
+  check('export : famille et fitness gardés', (snap.data.family as { id: string }).id === 'fam_1' && Array.isArray((snap.data.fitness as { logs: unknown[] }).logs));
+  const unsaved = withUnsavedExport(snap, [
+    { key: 'session', error: 'x', value: disk.session },
+    { key: 'fitness', error: 'x', value: { logs: [], accessToken: 'tok_draft' } },
+  ]);
+  check('export : brouillon session retiré, jeton du brouillon fitness retiré', unsaved.unsaved.every((row) => row.key !== 'session') && !JSON.stringify(unsaved.unsaved).includes('tok_draft'));
+
+  check('fitness lisible seulement avec logs[]', isReadableFitness(disk.fitness) && !isReadableFitness(null) && !isReadableFitness([]) && !isReadableFitness({ weeklyGoalMin: 60 }) && !isReadableFitness('{nope'));
+
+  const current = { ...disk, fitness: { logs: [{ id: 'kept' }], weeklyGoalMin: 45 } };
+  const incoming = JSON.stringify({
+    app: 'familyfit',
+    data: {
+      session: { accessToken: 'stolen', refreshToken: 'stolen2' },
+      fitness: { logs: [{ id: 'imported' }], weeklyGoalMin: 30 },
+      family: { id: 'fam_2', name: 'Import' },
+    },
+  });
+  const plan = planRestore(current, incoming);
+  check('restauration : plan accepté', plan.ok === true);
+  if (plan.ok) {
+    check('restauration : sauvegarde avant écriture, sans jetons', Array.isArray((plan.backup.fitness as { logs: { id: string }[] }).logs) && (plan.backup.fitness as { logs: { id: string }[] }).logs[0]?.id === 'kept' && plan.backup.session === undefined && !JSON.stringify(plan.backup).includes('tok_live'));
+    const restored = diskAfterRestore(current, plan);
+    check('restauration : historique importé, session locale gardée', (restored.fitness as { logs: { id: string }[] }).logs[0]?.id === 'imported' && (restored.session as { accessToken: string }).accessToken === 'tok_live' && (restored.family as { id: string }).id === 'fam_2');
+    const rolled = diskAfterRestore(current, { ok: true, backup: current, next: plan.backup, keepSession: current.session });
+    check('retour arrière : l’historique d’avant restauration revient', (rolled.fitness as { logs: { id: string }[] }).logs[0]?.id === 'kept');
+  }
+  const badJson = planRestore(current, '{pas du json');
+  check('restauration : JSON cassé refusé, disque intact', badJson.ok === false);
+  const badFitness = planRestore(current, JSON.stringify({ fitness: { weeklyGoalMin: 10 } }));
+  check('restauration : fitness sans logs refusée', badFitness.ok === false);
+  check('brut corrompu : jetons masqués', !redactCorruptRaw('{"accessToken":"tok_live","refreshToken":"ref_live"}').includes('tok_live'));
   return out;
 }
