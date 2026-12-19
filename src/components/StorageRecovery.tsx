@@ -1,6 +1,7 @@
 import { Text, View } from 'react-native';
 import { confirmAsk } from '@/lib/confirm';
 import { downloadText } from '@/lib/download';
+import { redactCorruptRaw } from '@/lib/preservation';
 import { todayISO } from '@/lib/dates';
 import { Button, Muted } from '@/ui/kit';
 import { theme as t } from '@/ui/theme';
@@ -21,7 +22,7 @@ export function StorageRecovery({ keys, onRetry, onReset, error }: { keys: Corru
         icon="download-outline"
         variant="secondary"
         style={{ marginTop: 16 }}
-        onPress={() => downloadText(`familyfit-brut-${todayISO()}.json`, JSON.stringify(keys, null, 2), 'application/json')}
+        onPress={() => downloadText(`familyfit-brut-${todayISO()}.json`, JSON.stringify(keys.map((row) => ({ key: row.key, raw: redactCorruptRaw(row.raw) })), null, 2), 'application/json')}
       />
       {error ? <Text accessibilityRole="alert" style={{ color: t.danger, marginTop: 12, fontSize: 15, lineHeight: 21 }}>{error}</Text> : null}
       <Button title="Réessayer la lecture" variant="ghost" style={{ marginTop: 8 }} onPress={onRetry} />

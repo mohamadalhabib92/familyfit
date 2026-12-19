@@ -11,7 +11,7 @@ import {
 import { BODY_PARTS, ROSTER, rosterById, type RosterCoachId } from '@/lib/coachLibrary';
 import { coachById } from '@/lib/coaches';
 import { translate, type CopyKey } from '@/lib/i18n';
-import { COACH_IDS, type CoachId } from '@/lib/workoutEngine';
+import { COACH_IDS, filmedSessionAllowed, type CoachId } from '@/lib/workoutEngine';
 import { Button, Card, H2, Muted } from '@/ui/kit';
 import { theme as t } from '@/ui/theme';
 
@@ -27,7 +27,9 @@ function play(router: ReturnType<typeof useRouter>, params: PlayParams) {
 export function TodaySessionCard() {
   const router = useRouter();
   const copy = useCopy();
+  const { me } = useData();
   const plan = todayPlan(todayISO());
+  const allowed = filmedSessionAllowed(me);
   const levelKey: CopyKey = plan.level === 'debutant' ? 'seance.debutant' : plan.level === 'avance' ? 'seance.avance' : 'seance.intermediaire';
   const title = plan.kids ? copy('home.kids') : copy('seance.title');
   return (
@@ -39,8 +41,12 @@ export function TodaySessionCard() {
       <Text style={{ color: t.text, fontWeight: '700' }}>{timingCaption(plan)}</Text>
       <Muted>{copy('home.reps')}</Muted>
       <Muted>{copy('home.offline')}</Muted>
-      <Button title={copy('train.start')} icon="play" onPress={() => play(router, todayPlayParams(plan))} />
-      <Button variant="secondary" title={copy('home.tune')} icon="options-outline" onPress={() => router.push('/moves/seance')} />
+      {allowed ? (
+        <>
+          <Button title={copy('train.start')} icon="play" onPress={() => play(router, todayPlayParams(plan))} />
+          <Button variant="secondary" title={copy('home.tune')} icon="options-outline" onPress={() => router.push('/moves/seance')} />
+        </>
+      ) : <Muted>{copy('train.blocked')}</Muted>}
     </Card>
   );
 }
@@ -150,6 +156,8 @@ export function BodyPartGrid() {
 export function KidsSessionCard() {
   const router = useRouter();
   const copy = useCopy();
+  const { me } = useData();
+  const allowed = filmedSessionAllowed(me);
   const window = useWindowDimensions();
   const photo = Math.max(96, Math.min(160, Math.round((window.width - 128) / 2)));
   const moussa = rosterById('coach-afrique-ouest');
@@ -170,7 +178,7 @@ export function KidsSessionCard() {
         </View>
       </View>
       <Muted>{copy('home.kidsLead')}</Muted>
-      <Button title={copy('seance.start')} icon="play" onPress={() => play(router, KIDS_PLAY)} />
+      {allowed ? <Button title={copy('seance.start')} icon="play" onPress={() => play(router, KIDS_PLAY)} /> : <Muted>{copy('train.blocked')}</Muted>}
     </Card>
   );
 }

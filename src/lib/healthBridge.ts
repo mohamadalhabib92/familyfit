@@ -22,6 +22,19 @@ function native(): NativeHealth | null {
  * L’entitlement HealthKit n’est ajouté au binaire que si EXPO_HEALTHKIT=1,
  * après activation de la capacité par le propriétaire.
  */
+export function healthNativeAvailable(): boolean {
+  return native() != null;
+}
+
+/** Un statut « accordé » stocké ne vaut plus si le module n’est plus là. */
+export function honestHealthStatus(
+  stored: 'unknown' | 'granted' | 'denied' | 'unavailable',
+  available = healthNativeAvailable(),
+): 'unknown' | 'granted' | 'denied' | 'unavailable' {
+  if (!available) return 'unavailable';
+  return stored;
+}
+
 export async function requestHealthPermissions(): Promise<HealthPermission> {
   const mod = native();
   if (!mod) return 'unavailable';

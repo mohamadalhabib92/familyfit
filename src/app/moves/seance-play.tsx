@@ -15,6 +15,7 @@ import { pulseLight, shouldPulse } from '@/lib/haptics';
 import { translate, type CopyKey } from '@/lib/i18n';
 import { isTv } from '@/lib/platform';
 import { uid } from '@/lib/storage';
+import { filmedSessionAllowed, journalCoachId } from '@/lib/workoutEngine';
 import {
   advancePlayClock, buildProgressiveSession, clipCandidates, elapsedBefore, initialPlayClock, isSessionLevel, isSessionMinutes, pickClip, shouldRecordWorkout, tickPlayClock,
   type IntensityPhase, type PlayClock, type Tempo,
@@ -28,7 +29,7 @@ import { theme as t } from '@/ui/theme';
 export default function ProgressivePlayer() {
   const router = useRouter();
   const params = useLocalSearchParams<{ minutes?: string; level?: string; audience?: string; coach?: string }>();
-  const { prefs, me, logWorkout } = useData();
+  const { prefs, me, fitness, logWorkout } = useData();
   const copy = (key: CopyKey) => translate(prefs.locale, key);
   const tv = isTv();
   const window = useWindowDimensions();
@@ -46,21 +47,20 @@ export default function ProgressivePlayer() {
   const [clock, setClock] = useState<PlayClock>(() => initialPlayClock(session.blocks));
   const logged = useRef(false);
   useEffect(() => {
-    if (!shouldRecordWorkout(session.blocks.length, clock.mode) || logged.current) return;
+    if (!filmedSessionAllowed(me) || !shouldRecordWorkout(session.blocks.length, clock.mode) || logged.current) return;
     logged.current = true;
     logWorkout({
       id: uid('wo_'),
       routineId: `seance-${audience}-${minutes}`,
-      // Le journal ne connaît que Lina, Noor, Pico et Sami. Le nom de la séance porte l’audience.
-      coachId: 'lina',
-      memberIds: me ? [me.id] : [],
+      coachId: journalCoachId(session.coachId, fitness.coachId),
+      memberIds: me && filmedSessionAllowed(me) ? [me.id] : [],
       date: todayISO(),
       completedAt: new Date().toISOString(),
       durationSec: session.totalSec,
       warmupCompleted: true,
       together: audience === 'famille' && Boolean(me),
     });
-  }, [audience, clock.mode, logWorkout, me, minutes, session.blocks.length, session.totalSec]);
+  }, [audience, clock.mode, fitness.coachId, logWorkout, me, minutes, session.blocks.length, session.coachId, session.totalSec]);
   const back = () => {
     if (router.canGoBack()) router.back();
     else router.replace('/moves');
@@ -115,6 +115,26 @@ export default function ProgressivePlayer() {
   const videoHeight = tv ? Math.max(280, Math.round(window.height * 0.42)) : 220;
   const playerCopy = { play: copy('moves.play'), pause: copy('moves.pause'), mute: copy('moves.mute'), sound: copy('moves.sound'), unavailable: copy('moves.videoFailed') };
   const timerLabel = `${clock.left} secondes, ${clock.mode === 'rest' ? copy('seance.rest') : copy('seance.work')}`;
+
+  if (!filmedSessionAllowed(me)) {
+    const blocked = (
+      <Empty icon="lock-closed-outline" title={copy('train.blocked')} text={copy('train.none')} action={tv ? undefined : <Button title={copy('moves.back')} onPress={back} />} />
+    );
+    if (tv) {
+      return (
+        <TvScreen>
+          <Stack.Screen options={{ headerShown: false }} />
+          <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, paddingHorizontal: TV_SAFE.horizontal, paddingVertical: TV_SAFE.vertical }}>{blocked}</ScrollView>
+        </TvScreen>
+      );
+    }
+    return (
+      <Screen>
+        <Stack.Screen options={{ title: copy('seance.title') }} />
+        {blocked}
+      </Screen>
+    );
+  }
 
   if (!session.blocks.length) {
     const missing = (

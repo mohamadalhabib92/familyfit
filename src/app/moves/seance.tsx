@@ -7,6 +7,7 @@ import { MovesFrame } from '@/components/moves/MovesFrame';
 import { TvFocusable, TvRail, TvText } from '@/components/tv/focus';
 import { useData } from '@/lib/data';
 import { rosterCoachId, type RosterCoachId } from '@/lib/coachLibrary';
+import { filmedSessionAllowed } from '@/lib/workoutEngine';
 import { translate, type CopyKey } from '@/lib/i18n';
 import { isTv } from '@/lib/platform';
 import {
@@ -19,7 +20,7 @@ import { theme as t } from '@/ui/theme';
 export default function ProgressiveBuilder() {
   const router = useRouter();
   const params = useLocalSearchParams<{ coach?: string }>();
-  const { prefs } = useData();
+  const { prefs, me } = useData();
   const copy = (key: CopyKey) => translate(prefs.locale, key);
   const tv = isTv();
   const [audience, setAudience] = useState<SessionAudience>('adulte');
@@ -33,6 +34,7 @@ export default function ProgressiveBuilder() {
   const tempoLine = `${copy(tempoKey(timing.echauffement.tempo))} → ${copy(tempoKey(timing.montee.tempo))} → ${copy(tempoKey(timing.intense.tempo))} → ${copy(tempoKey(cool.tempo))}`;
 
   const start = () => {
+    if (!filmedSessionAllowed(me)) return;
     router.push({
       pathname: '/moves/seance-play',
       params: { minutes: String(minutes), level, audience, coach: audience === 'famille' ? 'coach-papa-garcon' : coachId },
@@ -70,7 +72,9 @@ export default function ProgressiveBuilder() {
       ) : (
         <CoachPicker selected={coachId} onSelect={setCoachId} label={copy('moves.coach')} />
       )}
-      {tv ? (
+      {!filmedSessionAllowed(me) ? (
+        tv ? <TvText size={24} color={t.muted}>{copy('train.blocked')}</TvText> : <Muted>{copy('train.blocked')}</Muted>
+      ) : tv ? (
         <TvFocusable preferred label={copy('seance.start')} onPress={start}>
           <TvText size={32} weight="800">{copy('seance.start')}</TvText>
         </TvFocusable>

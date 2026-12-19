@@ -21,6 +21,7 @@ import {
   rememberUnreadable,
   replaceUnreadableKey,
   resetWriteTracker,
+  restoreFromJson,
   retryUnsavedWrites,
   saveJSON,
   subscribeWrites,
@@ -88,6 +89,7 @@ type Ctx = {
   corrupt: { key: string; raw: string }[];
   resetError: string | null;
   resetCorrupt: (keys: string[]) => Promise<void>;
+  restoreSnapshot: (raw: string) => Promise<{ ok: boolean; message: string }>;
   keepTrialData: () => void;
   restartKeepingSession: () => Promise<{ ok: boolean; message: string }>;
   deleteAccount: (transferTo?: string) => Promise<{ ok: boolean; message: string }>;
@@ -314,6 +316,14 @@ export function DataProvider({ children }: { children: ReactNode }) {
     setSchemaChecked(false);
     setBoot((n) => n + 1);
   };
+  const restoreSnapshot = async (raw: string): Promise<{ ok: boolean; message: string }> => {
+    const result = await restoreFromJson(raw);
+    if (!result.ok) return { ok: false, message: result.error };
+    closeSchemaGate();
+    setSchemaChecked(false);
+    setBoot((n) => n + 1);
+    return { ok: true, message: 'Restauration faite. Une copie de l’état d’avant est gardée sur cet appareil.' };
+  };
   const wipe = async (): Promise<{ ok: boolean; message: string }> => {
     let cleared = false;
     try {
@@ -418,7 +428,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
         rituals, setRituals, sessions, setSessions, goals, setGoals, activities, setActivities, lists, setLists,
         fitness: { ...EMPTY_FITNESS, ...fitness }, setFitness, logWorkout,
         createFamily, createInvitation, revokeInvitation, acceptInvitation, hasDemo, removeDemo, signOut, wipe, corrupt, resetError, resetCorrupt,
-        keepTrialData, restartKeepingSession, deleteAccount, remoteError, writesPaused,
+        keepTrialData, restartKeepingSession, deleteAccount, remoteError, writesPaused, restoreSnapshot,
         unsaved, retryUnsaved: retryUnsavedWrites,
       }}
     >
