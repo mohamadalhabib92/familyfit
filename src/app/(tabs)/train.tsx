@@ -2,19 +2,21 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 import { BodyPartGrid, CoachTeam, KidsSessionCard, openFilmedCoach, TodaySessionCard } from '@/components/PracticeBlocks';
+import { OfflineNote } from '@/components/OfflineNote';
 import { todayPlan, todayPlayParams } from '@/lib/homePractice';
 import { useData } from '@/lib/data';
 import { todayISO } from '@/lib/dates';
 import { displayName } from '@/lib/model';
 import { translate } from '@/lib/i18n';
 import { HEALTH_DISCLAIMER } from '@/lib/health';
-import { readHealthSteps, requestHealthPermissions } from '@/lib/healthBridge';
+import { healthNativeAvailable, honestHealthStatus, readHealthSteps, requestHealthPermissions } from '@/lib/healthBridge';
 import { uid } from '@/lib/storage';
 import { useWideLayout } from '@/lib/platform';
 import {
-  defaultAgeBand, EMPTY_FITNESS, guidedAllowed, leaderboard, ROUTINES, startOfWeekISO, streakEnding, weeklySeconds,
-  type AgeBand, type CoachId,
+  COACH_IDS, defaultAgeBand, EMPTY_FITNESS, filmedSessionAllowed, guidedAllowed, leaderboard, ROUTINES, startOfWeekISO, streakEnding, weeklySeconds,
+  type CoachId,
 } from '@/lib/workoutEngine';
+import { healthStatusCopyKey } from '@/lib/healthStatus';
 import { Button, Card, Chip, Empty, H1, H2, Muted, Notice, Row, Screen, Spacer } from '@/ui/kit';
 import { theme as t } from '@/ui/theme';
 
@@ -25,7 +27,7 @@ export default function Train() {
   const locale = prefs.locale;
   const copy = (key: Parameters<typeof translate>[1]) => translate(locale, key);
   const [picked, setPicked] = useState<string[]>(me ? [me.id] : []);
-  const [coachId, setCoachId] = useState<CoachId>(fitness.coachId || 'lina');
+  const [coachId, setCoachId] = useState<CoachId>(COACH_IDS.includes(fitness.coachId) ? fitness.coachId : COACH_IDS[0]);
   const today = todayISO();
   const allowed = members.filter((m) => guidedAllowed(m));
   const selected = allowed.filter((m) => picked.includes(m.id));
@@ -42,6 +44,7 @@ export default function Train() {
     <Screen>
       <H1>{copy('train.title')}</H1>
       <Muted>{copy('train.lead')}</Muted>
+      <OfflineNote />
       <Spacer />
       <TodaySessionCard />
       <CoachTeam
@@ -88,7 +91,7 @@ export default function Train() {
             icon="play"
             onPress={() => {
               if (selected.length) open(r.id);
-              else router.push({ pathname: '/moves/seance-play', params: todayPlayParams(todayPlan(today)) });
+              else if (filmedSessionAllowed(me)) router.push({ pathname: '/moves/seance-play', params: todayPlayParams(todayPlan(today)) });
             }}
           />
         </Card>
@@ -142,19 +145,21 @@ export default function Train() {
       <Spacer />
       <Card>
         <H2>{copy('train.health')}</H2>
-        <Muted>{copy('train.healthLead')}</Muted>
+        <Muted>{healthNativeAvailable() ? copy('train.healthLead') : copy('train.healthUnavailable')}</Muted>
         <Spacer h={8} />
         <Muted>
-          {fitness.healthStatus === 'granted' ? copy('train.healthGranted') : fitness.healthStatus === 'denied' ? copy('train.healthDenied') : fitness.healthStatus === 'unavailable' ? copy('train.healthUnavailable') : copy('train.healthLead')}
+          {copy(healthStatusCopyKey(honestHealthStatus(fitness.healthStatus, healthNativeAvailable())))}
         </Muted>
-        {fitness.lastSteps != null ? <Muted>{copy('train.steps')} : {fitness.lastSteps}</Muted> : null}
+        {healthNativeAvailable() && fitness.healthStatus === 'granted' && fitness.lastSteps != null ? <Muted>{copy('train.steps')} : {fitness.lastSteps}</Muted> : null}
         <Spacer h={8} />
-        <Button variant="secondary" title={copy('train.healthAsk')} onPress={() => {
-          void requestHealthPermissions().then(async (status) => {
-            const steps = status === 'granted' ? await readHealthSteps(today) : null;
-            setFitness((prev) => ({ ...EMPTY_FITNESS, ...prev, healthStatus: status, lastSteps: steps, stepsDay: today }));
-          });
-        }} />
+        {healthNativeAvailable() ? (
+          <Button variant="secondary" title={copy('train.healthAsk')} onPress={() => {
+            void requestHealthPermissions().then(async (status) => {
+              const steps = status === 'granted' ? await readHealthSteps(today) : null;
+              setFitness((prev) => ({ ...EMPTY_FITNESS, ...prev, healthStatus: status, lastSteps: steps, stepsDay: today }));
+            });
+          }} />
+        ) : null}
       </Card>
     </Screen>
   );

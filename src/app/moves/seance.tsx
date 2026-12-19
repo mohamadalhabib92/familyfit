@@ -4,9 +4,10 @@ import { Text, View } from 'react-native';
 import { IntensityBar } from '@/components/moves/IntensityBar';
 import { CoachPicker } from '@/components/moves/CoachPicker';
 import { MovesFrame } from '@/components/moves/MovesFrame';
-import { TvFocusable, TvText } from '@/components/tv/focus';
+import { TvFocusable, TvRail, TvText } from '@/components/tv/focus';
 import { useData } from '@/lib/data';
 import { rosterCoachId, type RosterCoachId } from '@/lib/coachLibrary';
+import { filmedSessionAllowed } from '@/lib/workoutEngine';
 import { translate, type CopyKey } from '@/lib/i18n';
 import { isTv } from '@/lib/platform';
 import {
@@ -19,7 +20,7 @@ import { theme as t } from '@/ui/theme';
 export default function ProgressiveBuilder() {
   const router = useRouter();
   const params = useLocalSearchParams<{ coach?: string }>();
-  const { prefs } = useData();
+  const { prefs, me } = useData();
   const copy = (key: CopyKey) => translate(prefs.locale, key);
   const tv = isTv();
   const [audience, setAudience] = useState<SessionAudience>('adulte');
@@ -33,6 +34,7 @@ export default function ProgressiveBuilder() {
   const tempoLine = `${copy(tempoKey(timing.echauffement.tempo))} → ${copy(tempoKey(timing.montee.tempo))} → ${copy(tempoKey(timing.intense.tempo))} → ${copy(tempoKey(cool.tempo))}`;
 
   const start = () => {
+    if (!filmedSessionAllowed(me)) return;
     router.push({
       pathname: '/moves/seance-play',
       params: { minutes: String(minutes), level, audience, coach: audience === 'famille' ? 'coach-papa-garcon' : coachId },
@@ -70,7 +72,9 @@ export default function ProgressiveBuilder() {
       ) : (
         <CoachPicker selected={coachId} onSelect={setCoachId} label={copy('moves.coach')} />
       )}
-      {tv ? (
+      {!filmedSessionAllowed(me) ? (
+        tv ? <TvText size={24} color={t.muted}>{copy('train.blocked')}</TvText> : <Muted>{copy('train.blocked')}</Muted>
+      ) : tv ? (
         <TvFocusable preferred label={copy('seance.start')} onPress={start}>
           <TvText size={32} weight="800">{copy('seance.start')}</TvText>
         </TvFocusable>
@@ -96,7 +100,7 @@ function Choice<T extends string | number>({
   return (
     <View style={{ gap: tv ? 12 : 8 }}>
       {tv ? <TvText size={28} weight="800">{label}</TvText> : <Text style={{ color: t.text, fontWeight: '700', fontSize: 18 }}>{label}</Text>}
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: tv ? 16 : 8 }}>
+      <TvRail items={options} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: tv ? 16 : 8 }}>
         {options.map((option) => {
           const on = option.id === selected;
           if (tv) {
@@ -112,7 +116,7 @@ function Choice<T extends string | number>({
             </Card>
           );
         })}
-      </View>
+      </TvRail>
     </View>
   );
 }

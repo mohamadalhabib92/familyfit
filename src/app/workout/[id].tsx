@@ -7,7 +7,7 @@ import { writeHealthWorkout } from '@/lib/healthBridge';
 import { displayName } from '@/lib/model';
 import { translate } from '@/lib/i18n';
 import { uid } from '@/lib/storage';
-import { adaptRoutine, defaultAgeBand, guidedAllowed, ROUTINES, sharedClock, type CoachId } from '@/lib/workoutEngine';
+import { adaptRoutine, defaultAgeBand, guidedAllowed, journalCoachId, ROUTINES, sharedClock, type CoachId } from '@/lib/workoutEngine';
 import { Button, Empty, Screen } from '@/ui/kit';
 
 const COACHS = new Set(['lina', 'noor', 'pico', 'sami']);
@@ -21,7 +21,8 @@ export default function WorkoutScreen() {
   const routine = ROUTINES.find((r) => r.id === id);
   const ids = (memberParam ?? me?.id ?? '').split(',').filter(Boolean);
   const people = members.filter((m) => ids.includes(m.id) && guidedAllowed(m));
-  const coachId: CoachId = COACHS.has(String(coach)) ? (coach as CoachId) : routine?.coachId ?? 'lina';
+  const configured = journalCoachId(coach ?? routine?.coachId, fitness.coachId);
+  const coachId: CoachId = COACHS.has(configured) ? (configured as CoachId) : (routine?.coachId ?? fitness.coachId);
   const plans = useMemo(() => people.map((m) => adaptRoutine(routine?.id ?? 'morning-together', defaultAgeBand(m))), [people, routine?.id]);
   const clock = useMemo(() => sharedClock(plans), [plans]);
   const band = people[0] ? defaultAgeBand(people[0]) : 'adult';

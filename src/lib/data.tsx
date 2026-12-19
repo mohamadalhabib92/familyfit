@@ -21,6 +21,7 @@ import {
   rememberUnreadable,
   replaceUnreadableKey,
   resetWriteTracker,
+  restoreFromJson,
   retryUnsavedWrites,
   saveJSON,
   subscribeWrites,
@@ -79,7 +80,7 @@ type Ctx = {
   lists: FamilyList[]; setLists: Setter<FamilyList[]>;
   fitness: FitnessDisk; setFitness: Setter<FitnessDisk>;
   logWorkout: (entry: WorkoutLog) => void;
-  createFamily: (name: string, myName: string, withDemo: boolean) => Promise<void>;
+  createFamily: (name: string, myName: string, withDemo: boolean) => Promise<boolean>;
   createInvitation: (role: Role) => Promise<Invitation>;
   revokeInvitation: (id: string) => void;
   acceptInvitation: (code: string, name: string, isMinor: boolean) => Promise<{ ok: boolean; message: string }>;
@@ -88,6 +89,7 @@ type Ctx = {
   corrupt: { key: string; raw: string }[];
   resetError: string | null;
   resetCorrupt: (keys: string[]) => Promise<void>;
+  restoreSnapshot: (raw: string) => Promise<{ ok: boolean; message: string }>;
   keepTrialData: () => void;
   restartKeepingSession: () => Promise<{ ok: boolean; message: string }>;
   deleteAccount: (transferTo?: string) => Promise<{ ok: boolean; message: string }>;
@@ -228,7 +230,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   }, [ready, schemaChecked, writesPaused, session, family, mergedPrefs.trialDeclined]);
 
   const createFamily: Ctx['createFamily'] = async (name, myName, withDemo) => {
-    if (!ready) return;
+    if (!ready) return false;
     const remoteId = await remote<string>('create_family', { p_name: name, p_display_name: myName });
     const mark = paletteAt(0);
     const fam: Family = { id: typeof remoteId === 'string' && remoteId ? remoteId : uid('fam_'), name, createdAt: new Date().toISOString() };
@@ -242,6 +244,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     }
     setInvitations([]);
     setPrefs((p) => ({ ...DEFAULT_PREFS, ...p, trialMode: false, trialDeclined: true }));
+    return true;
   };
 
   const createInvitation: Ctx['createInvitation'] = async (role) => {
@@ -312,6 +315,14 @@ export function DataProvider({ children }: { children: ReactNode }) {
     closeSchemaGate();
     setSchemaChecked(false);
     setBoot((n) => n + 1);
+  };
+  const restoreSnapshot = async (raw: string): Promise<{ ok: boolean; message: string }> => {
+    const result = await restoreFromJson(raw);
+    if (!result.ok) return { ok: false, message: result.error };
+    closeSchemaGate();
+    setSchemaChecked(false);
+    setBoot((n) => n + 1);
+    return { ok: true, message: 'Restauration faite. Une copie de l’état d’avant est gardée sur cet appareil.' };
   };
   const wipe = async (): Promise<{ ok: boolean; message: string }> => {
     let cleared = false;
@@ -417,7 +428,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
         rituals, setRituals, sessions, setSessions, goals, setGoals, activities, setActivities, lists, setLists,
         fitness: { ...EMPTY_FITNESS, ...fitness }, setFitness, logWorkout,
         createFamily, createInvitation, revokeInvitation, acceptInvitation, hasDemo, removeDemo, signOut, wipe, corrupt, resetError, resetCorrupt,
-        keepTrialData, restartKeepingSession, deleteAccount, remoteError, writesPaused,
+        keepTrialData, restartKeepingSession, deleteAccount, remoteError, writesPaused, restoreSnapshot,
         unsaved, retryUnsaved: retryUnsavedWrites,
       }}
     >

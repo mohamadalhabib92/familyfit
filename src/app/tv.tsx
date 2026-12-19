@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { View } from 'react-native';
-import { TvScreen } from '@/components/tv/focus';
+import { TvScreen, TvText } from '@/components/tv/focus';
 import { LivingHome } from '@/components/tv/LivingHome';
 import { LivingSession } from '@/components/tv/LivingSession';
 import { LivingSettings } from '@/components/tv/LivingSettings';
@@ -10,6 +10,10 @@ import { todayISO } from '@/lib/dates';
 import { todayPlan, todayPlayParams, type PlayParams } from '@/lib/homePractice';
 import { isTv } from '@/lib/platform';
 import { uid } from '@/lib/storage';
+import { filmedSessionAllowed, journalCoachId } from '@/lib/workoutEngine';
+import { translate, type CopyKey } from '@/lib/i18n';
+import { TV_SAFE } from '@/lib/tvSurface';
+import { theme as t } from '@/ui/theme';
 
 type Mode = 'home' | 'play' | 'settings';
 
@@ -19,16 +23,30 @@ type Mode = 'home' | 'play' | 'settings';
  * Aucune clé @familyfit/ nouvelle : le journal passe par le disque fitness déjà là.
  */
 export default function LivingRoom() {
-  const { me, logWorkout } = useData();
+  const { me, fitness, prefs, logWorkout } = useData();
+  const copy = (key: CopyKey) => translate(prefs.locale, key);
   const [mode, setMode] = useState<Mode>('home');
   const [plan, setPlan] = useState<PlayParams>(() => todayPlayParams(todayPlan(todayISO())));
   const backHome = useCallback(() => setMode('home'), []);
   useTvMenu(isTv(), mode === 'home' ? 'profiles' : 'session', backHome);
+  const allowed = filmedSessionAllowed(me);
 
   const start = (params: PlayParams) => {
+    if (!allowed) return;
     setPlan(params);
     setMode('play');
   };
+
+  if (!allowed) {
+    return (
+      <TvScreen>
+        <View style={{ flex: 1, paddingHorizontal: TV_SAFE.horizontal, paddingVertical: TV_SAFE.vertical, justifyContent: 'center', gap: 16 }}>
+          <TvText size={48} weight="800">{copy('tv.emptyTitle')}</TvText>
+          <TvText size={26} color={t.muted}>{copy('tv.emptyBody')}</TvText>
+        </View>
+      </TvScreen>
+    );
+  }
 
   if (mode === 'settings') return <LivingSettings onBack={backHome} />;
 
@@ -42,8 +60,8 @@ export default function LivingRoom() {
             logWorkout({
               id: uid('wo_'),
               routineId: info?.routineId ?? `seance-${plan.audience}-${plan.minutes}`,
-              coachId: 'lina',
-              memberIds: me ? [me.id] : [],
+              coachId: journalCoachId(plan.coach, fitness.coachId),
+              memberIds: me && filmedSessionAllowed(me) ? [me.id] : [],
               date: todayISO(),
               completedAt: new Date().toISOString(),
               durationSec,

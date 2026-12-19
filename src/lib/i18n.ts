@@ -1,3 +1,4 @@
+import { HEALTH_DISCLAIMER } from './health';
 import type { Locale } from './workoutEngine';
 
 const FR = {
@@ -27,11 +28,12 @@ const FR = {
   'train.boardEmpty': 'Les minutes apparaîtront après une séance terminée, échauffement compris.',
   'train.badges': 'Badges',
   'train.health': 'Santé de l’appareil',
-  'train.healthLead': 'Facultatif. FamilyFit peut écrire la séance et lire les pas. Un refus n’empêche rien.',
+  'train.healthLead': 'Facultatif. Un refus n’empêche rien. Les séances restent dans FamilyFit.',
   'train.healthAsk': 'Demander l’accès',
-  'train.healthGranted': 'Accès accordé sur cet appareil.',
+  'train.healthGranted': 'Santé connectée sur cet appareil. FamilyFit peut écrire la séance et lire les pas.',
   'train.healthDenied': 'Accès refusé. La séance reste sur FamilyFit.',
-  'train.healthUnavailable': 'Indisponible ici (web, Expo Go, ou Apple TV).',
+  'train.healthUnavailable': 'Santé indisponible ici. HealthKit n’est pas connecté (web, Expo Go, Apple TV, ou capacité pas encore activée).',
+  'train.healthNotWired': 'HealthKit n’est pas encore interrogé. L’accès n’est pas confirmé tant que vous n’avez pas demandé l’autorisation.',
   'train.steps': 'Pas lus aujourd’hui',
   'player.pause': 'Pause',
   'player.resume': 'Reprendre',
@@ -88,6 +90,7 @@ const FR = {
   'moves.sound': 'Activer le son',
   'moves.safety': 'Repères de sécurité',
   'moves.noVideo': 'Pas de vidéo pour ce coach. Les étapes défilent sur sa photo.',
+  'moves.videoFailed': 'La vidéo ne part pas. Le geste reste décrit à l’écran.',
   'moves.back': 'Retour',
   'moves.video': 'Vidéo',
   'moves.kidsNote': 'Le petit coach, garçon métis de 6 ans, fait les gestes avec son papa, le coach d’Afrique de l’Ouest.',
@@ -138,6 +141,8 @@ const FR = {
   'tv.reps': 'Répétitions',
   'tv.easier': 'Plus facile',
   'tv.summary': 'Résumé',
+  'net.offline': 'Hors ligne. Les séances déjà sur l’appareil continuent.',
+  'health.disclaimer': HEALTH_DISCLAIMER,
 } as const;
 
 export type CopyKey = keyof typeof FR;
@@ -155,10 +160,11 @@ const EN: Record<CopyKey, string> = {
   'train.streak': 'Streak', 'train.days': 'days', 'train.board': 'This week’s board',
   'train.boardEmpty': 'Minutes show up after a finished session, warm-up included.',
   'train.badges': 'Badges', 'train.health': 'On-device health',
-  'train.healthLead': 'Optional. FamilyFit can write the session and read steps. A refusal changes nothing else.',
-  'train.healthAsk': 'Ask for access', 'train.healthGranted': 'Access granted on this device.',
+  'train.healthLead': 'Optional. A refusal changes nothing else. Sessions stay in FamilyFit.',
+  'train.healthAsk': 'Ask for access', 'train.healthGranted': 'Health is connected on this device. FamilyFit can write the session and read steps.',
   'train.healthDenied': 'Access denied. The session stays in FamilyFit.',
-  'train.healthUnavailable': 'Unavailable here (web, Expo Go, or Apple TV).',
+  'train.healthUnavailable': 'Health is unavailable here. HealthKit is not connected (web, Expo Go, Apple TV, or the capability is not enabled yet).',
+  'train.healthNotWired': 'HealthKit has not been asked yet. Access is unconfirmed until you request permission.',
   'train.steps': 'Steps read today', 'player.pause': 'Pause', 'player.resume': 'Resume', 'player.done': 'Session complete',
   'player.skip': 'Skip warm-up', 'player.skipNo': 'The warm-up stays required.', 'player.rest': 'Rest', 'player.work': 'Move',
   'player.together': 'Family versions', 'player.save': 'Save on this device', 'player.saved': 'Session kept on this device.',
@@ -182,6 +188,7 @@ const EN: Record<CopyKey, string> = {
   'moves.sound': 'Sound on',
   'moves.safety': 'Safety cues',
   'moves.noVideo': 'No video for this coach. The steps play over their photo.',
+  'moves.videoFailed': 'This video will not play. The move stays described on screen.',
   'moves.back': 'Back',
   'moves.video': 'Video',
   'moves.kidsNote': 'The little coach, a 6-year-old mixed-race boy, does the moves with his dad, the West African coach.',
@@ -232,6 +239,8 @@ const EN: Record<CopyKey, string> = {
   'tv.reps': 'Reps',
   'tv.easier': 'Easier',
   'tv.summary': 'Summary',
+  'net.offline': 'Offline. Sessions already on this device keep going.',
+  'health.disclaimer': 'Light activity, with no diagnosis and no promised result. Ask a health professional.',
 };
 
 const DE: Record<CopyKey, string> = {
@@ -247,10 +256,11 @@ const DE: Record<CopyKey, string> = {
   'train.streak': 'Serie', 'train.days': 'Tage', 'train.board': 'Tafel der Woche',
   'train.boardEmpty': 'Minuten erscheinen nach einer beendeten Einheit, inklusive Aufwärmen.',
   'train.badges': 'Abzeichen', 'train.health': 'Gesundheit auf dem Gerät',
-  'train.healthLead': 'Freiwillig. FamilyFit kann die Einheit schreiben und Schritte lesen. Eine Ablehnung ändert sonst nichts.',
-  'train.healthAsk': 'Zugriff fragen', 'train.healthGranted': 'Zugriff auf diesem Gerät erlaubt.',
+  'train.healthLead': 'Freiwillig. Eine Ablehnung ändert sonst nichts. Die Einheiten bleiben in FamilyFit.',
+  'train.healthAsk': 'Zugriff fragen', 'train.healthGranted': 'Gesundheit ist auf diesem Gerät verbunden. FamilyFit kann die Einheit schreiben und Schritte lesen.',
   'train.healthDenied': 'Zugriff abgelehnt. Die Einheit bleibt in FamilyFit.',
-  'train.healthUnavailable': 'Hier nicht verfügbar (Web, Expo Go oder Apple TV).',
+  'train.healthUnavailable': 'Gesundheit hier nicht verfügbar. HealthKit ist nicht verbunden (Web, Expo Go, Apple TV oder Fähigkeit noch nicht aktiviert).',
+  'train.healthNotWired': 'HealthKit wurde noch nicht gefragt. Der Zugriff ist unbestätigt, bis Sie die Erlaubnis anfragen.',
   'train.steps': 'Heute gelesene Schritte', 'player.pause': 'Pause', 'player.resume': 'Weiter', 'player.done': 'Einheit geschafft',
   'player.skip': 'Aufwärmen überspringen', 'player.skipNo': 'Das Aufwärmen bleibt Pflicht.', 'player.rest': 'Pause', 'player.work': 'Bewegung',
   'player.together': 'Familienfassungen', 'player.save': 'Auf diesem Gerät sichern', 'player.saved': 'Einheit auf diesem Gerät gespeichert.',
@@ -274,6 +284,7 @@ const DE: Record<CopyKey, string> = {
   'moves.sound': 'Ton an',
   'moves.safety': 'Sicherheit',
   'moves.noVideo': 'Kein Video für diesen Coach. Die Schritte laufen über dem Foto.',
+  'moves.videoFailed': 'Das Video startet nicht. Die Bewegung bleibt auf dem Bildschirm beschrieben.',
   'moves.back': 'Zurück',
   'moves.video': 'Video',
   'moves.kidsNote': 'Der kleine Coach, ein sechsjähriger gemischter Junge, macht die Bewegungen mit seinem Papa, dem westafrikanischen Coach.',
@@ -324,6 +335,8 @@ const DE: Record<CopyKey, string> = {
   'tv.reps': 'Wiederholungen',
   'tv.easier': 'Leichter',
   'tv.summary': 'Überblick',
+  'net.offline': 'Offline. Einheiten, die schon auf dem Gerät sind, gehen weiter.',
+  'health.disclaimer': 'Leichte Aktivität, ohne Diagnose und ohne versprochenes Ergebnis. Fragen Sie eine Gesundheitsfachperson.',
 };
 
 const AR: Record<CopyKey, string> = {
@@ -339,10 +352,11 @@ const AR: Record<CopyKey, string> = {
   'train.streak': 'سلسلة', 'train.days': 'أيام', 'train.board': 'لوحة الأسبوع',
   'train.boardEmpty': 'تظهر الدقائق بعد حصة مكتملة، مع الإحماء.',
   'train.badges': 'شارات', 'train.health': 'صحة الجهاز',
-  'train.healthLead': 'اختياري. يستطيع FamilyFit كتابة الحصة وقراءة الخطوات. الرفض لا يوقف الباقي.',
-  'train.healthAsk': 'طلب الإذن', 'train.healthGranted': 'الإذن ممنوح على هذا الجهاز.',
+  'train.healthLead': 'اختياري. الرفض لا يوقف الباقي. تبقى الحصص في FamilyFit.',
+  'train.healthAsk': 'طلب الإذن', 'train.healthGranted': 'الصحة متصلة على هذا الجهاز. يستطيع FamilyFit كتابة الحصة وقراءة الخطوات.',
   'train.healthDenied': 'الإذن مرفوض. تبقى الحصة في FamilyFit.',
-  'train.healthUnavailable': 'غير متاح هنا (الويب أو Expo Go أو Apple TV).',
+  'train.healthUnavailable': 'الصحة غير متاحة هنا. HealthKit غير متصل (الويب أو Expo Go أو Apple TV أو القدرة غير مفعّلة بعد).',
+  'train.healthNotWired': 'لم يُطلب HealthKit بعد. الإذن غير مؤكد حتى تطلب التصريح.',
   'train.steps': 'خطوات اليوم', 'player.pause': 'إيقاف', 'player.resume': 'متابعة', 'player.done': 'اكتملت الحصة',
   'player.skip': 'تخطي الإحماء', 'player.skipNo': 'الإحماء يبقى إلزاميًا.', 'player.rest': 'راحة', 'player.work': 'حركة',
   'player.together': 'نسخ العائلة', 'player.save': 'حفظ على هذا الجهاز', 'player.saved': 'حُفظت الحصة على هذا الجهاز.',
@@ -366,6 +380,7 @@ const AR: Record<CopyKey, string> = {
   'moves.sound': 'تشغيل الصوت',
   'moves.safety': 'تنبيهات السلامة',
   'moves.noVideo': 'لا فيديو لهذا المدرّب. تتوالى الخطوات على صورته.',
+  'moves.videoFailed': 'لا يبدأ الفيديو. تبقى الحركة موصوفة على الشاشة.',
   'moves.back': 'رجوع',
   'moves.video': 'فيديو',
   'moves.kidsNote': 'المدرّب الصغير، طفل خلاسي في السادسة، يؤدّي الحركات مع أبيه، مدرّب غرب أفريقيا.',
@@ -416,6 +431,8 @@ const AR: Record<CopyKey, string> = {
   'tv.reps': 'تكرارات',
   'tv.easier': 'أسهل',
   'tv.summary': 'ملخص',
+  'net.offline': 'دون اتصال. الحصص الموجودة على الجهاز تستمر.',
+  'health.disclaimer': 'نشاط خفيف، بلا تشخيص وبلا وعد بنتيجة. استشر مختصًا في الصحة.',
 };
 
 const TABLES: Record<Locale, Record<CopyKey, string>> = { fr: FR, en: EN, de: DE, ar: AR };

@@ -3,7 +3,7 @@ import { Fragment, useEffect, useState } from 'react';
 import { Linking, Pressable, Text, View } from 'react-native';
 import { confirmAsk } from '@/lib/confirm';
 import { useData } from '@/lib/data';
-import { diagnosticUnlocked, markDiagnosticUnlocked, useSecretTap } from '@/lib/diagnosticAccess';
+import { devBuild, diagnosticUnlocked, openDevSurface, showDevSurfaces, useSecretTap } from '@/lib/diagnosticAccess';
 import { env } from '@/lib/config';
 import { downloadText } from '@/lib/download';
 import { dayCH, todayISO } from '@/lib/dates';
@@ -15,20 +15,22 @@ import { QUARANTINE_KEY } from '@/lib/preservation';
 import { supabaseConfigured } from '@/lib/supabase';
 import { translate } from '@/lib/i18n';
 import { LOCALES } from '@/lib/workoutEngine';
-import { Badge, Button, Card, Divider, H2, ListItem, MemberMark, Muted, Row, Screen, Segmented, Spacer, Toggle, type IconName } from '@/ui/kit';
+import { Badge, Button, Card, Divider, Field, H2, ListItem, MemberMark, Muted, Row, Screen, Segmented, Spacer, Toggle, type IconName } from '@/ui/kit';
 import { theme as t } from '@/ui/theme';
 
 
 const SUPPORT_PAGE = 'https://mohamadalhabib92.github.io/familyfit/support/';
 
 export default function FamilyTab() {
-  const { family, members, me, invitations, createInvitation, revokeInvitation, prefs, setPrefs, hasDemo, removeDemo, session, signOut, wipe, deleteAccount } = useData();
+  const { family, members, me, invitations, createInvitation, revokeInvitation, prefs, setPrefs, hasDemo, removeDemo, session, signOut, wipe, deleteAccount, restoreSnapshot } = useData();
   const router = useRouter();
   const [role, setRole] = useState<Role>('parent');
   const [perm, setPerm] = useState<PermState>('undetermined');
   const [successor, setSuccessor] = useState<string | null>(null);
   const [accountMsg, setAccountMsg] = useState<string | null>(null);
   const [exportNote, setExportNote] = useState<string | null>(null);
+  const [restoreText, setRestoreText] = useState('');
+  const [restoreNote, setRestoreNote] = useState<string | null>(null);
   const [wipeMsg, setWipeMsg] = useState<string | null>(null);
   const [quarantineCount, setQuarantineCount] = useState(0);
   useEffect(() => {
@@ -37,9 +39,10 @@ export default function FamilyTab() {
     });
   }, []);
   const unlock = useSecretTap(() => {
-    markDiagnosticUnlocked();
-    setPrefs((p) => ({ ...p, devConfigUnlocked: true }));
-    router.push('/config');
+    openDevSurface(() => {
+      setPrefs((p) => ({ ...p, devConfigUnlocked: true }));
+      router.push('/config');
+    });
   });
   const otherAdults = members.filter((m) => !m.isMe && !m.isMinor);
   const soleAdmin = me?.role === 'admin' && members.filter((m) => m.role === 'admin').length <= 1;
@@ -133,20 +136,39 @@ export default function FamilyTab() {
             void Linking.openURL(mail.configured && mail.value?.includes('@') ? `mailto:${mail.value}` : SUPPORT_PAGE);
           }}
         />
-        {diagnosticUnlocked(prefs.devConfigUnlocked) ? (
+        {showDevSurfaces(devBuild()) && diagnosticUnlocked(prefs.devConfigUnlocked) ? (
           <ListItem icon="settings-outline" title="Diagnostic" subtitle={supabaseConfigured ? 'Clés présentes' : 'Mode essai local'} onPress={() => router.push('/config')} />
         ) : null}
         <ListItem
           icon="download-outline"
           title="Exporter mes données (JSON)"
-          subtitle={exportNote ?? 'Instantané local : comptes et condensé. Ce n’est pas une restauration.'}
+          subtitle={exportNote ?? 'Instantané local : comptes et condensé. Session et jetons retirés.'}
           onPress={async () => {
             const snap = await exportSnapshot();
             await downloadText(`familyfit-${todayISO()}.json`, JSON.stringify(snap, null, 2), 'application/json');
             const listed = Object.values(snap.counts).reduce<number>((sum, n) => sum + (typeof n === 'number' ? n : 0), 0);
-            setExportNote(`Instantané exporté · ${listed} éléments comptés · condensé ${snap.sha256.slice(0, 12)}. Ce fichier ne restaure rien tout seul.`);
+            setExportNote(`Instantané exporté · ${listed} éléments comptés · condensé ${snap.sha256.slice(0, 12)}. Session et jetons absents.`);
           }}
         />
+        <Field
+          label="Restaurer un instantané JSON"
+          hint="Collez le fichier exporté. L’état actuel est sauvegardé avant toute écriture. La session de cet appareil reste."
+          value={restoreText}
+          onChangeText={setRestoreText}
+          multiline
+        />
+        <Button
+          variant="secondary"
+          title="Restaurer après sauvegarde"
+          onPress={() => confirmAsk(
+            'Sauvegarder l’état actuel, puis restaurer ce JSON ? La session locale n’est pas remplacée. En cas d’échec, la copie d’avant reste sur l’appareil.',
+            () => {
+              void restoreSnapshot(restoreText).then((result) => setRestoreNote(result.message));
+            },
+            'Restaurer',
+          )}
+        />
+        {restoreNote ? <Muted style={{ marginTop: 8 }}>{restoreNote}</Muted> : null}
         {quarantineCount > 0 ? (
           <ListItem icon="archive-outline" title="Copies mises de côté" subtitle={`${quarantineCount} donnée(s) illisible(s) conservée(s) jusqu’à un effacement confirmé.`} />
         ) : null}
