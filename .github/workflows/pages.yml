@@ -1,6 +1,14 @@
-# Build de l'export web (PWA) et déploiement sur GitHub Pages.
+# Build de l'export web (PWA + site vitrine + pages légales) et déploiement sur GitHub Pages.
 # Prérequis : Settings > Pages > Source = « GitHub Actions ».
 # Le dépôt doit s'appeler « familyfit » (baseUrl = /familyfit dans app.json).
+# Ce workflow ne tourne que sur main. Un merge vers main publie :
+#   /familyfit/              PWA
+#   /familyfit/site/         site FR
+#   /familyfit/site/en/      site EN
+#   /familyfit/privacy/      confidentialité FR (URL inchangée)
+#   /familyfit/support/      assistance FR (URL inchangée)
+#   /familyfit/terms/        conditions FR
+#   /familyfit/en/privacy|support|terms/   pages EN
 name: Deploy PWA to GitHub Pages
 
 on:
@@ -28,6 +36,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx tsc --noEmit
+      - run: npm test
       - run: npm run build:web
         env:
           # Variables de dépôt (Settings > Secrets and variables > Actions > Variables). Vide = mode démo.

@@ -25,8 +25,8 @@ jobs:
       - run: npm ci
       - run: npx tsc --noEmit
       - run: npm test
-      - name: expo export (web)
-        run: npx expo export -p web
+      - name: export web, PWA, site et pages légales
+        run: npm run build:web
         env:
           CI: '1'
           EXPO_NO_TELEMETRY: '1'

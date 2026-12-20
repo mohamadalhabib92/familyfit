@@ -2,6 +2,7 @@
 
 Agenda familial partagé (grégorien + hégirien), rituels du matin et du soir, objectifs de bien-être légers.
 Application Expo (iOS / Android) **et** PWA installable (GitHub Pages, `/familyfit/`).
+Le site de présentation est `/familyfit/site/` (français) et `/familyfit/site/en/` (anglais).
 
 > À ne pas confondre avec **FamCal** : FamilyFit est une application distincte.
 
@@ -37,7 +38,7 @@ Application Expo (iOS / Android) **et** PWA installable (GitHub Pages, `/familyf
 npm install
 cp .env.example .env    # optionnel : renseigner les valeurs YOUR_* pour activer Supabase
 npx expo start          # mobile (Expo Go / dev build)
-npm run build:web       # PWA dans dist/
+npm run build:web       # PWA + site + pages légales dans dist/
 npm test                # tests du calendrier hégirien
 npx tsc --noEmit
 ```
@@ -55,7 +56,7 @@ npx tsc --noEmit
 
 ## Déploiement PWA
 
-`.github/workflows/pages.yml` lance la vérification des types, l’export web (`experiments.baseUrl = /familyfit`) et le déploiement sur GitHub Pages. Le service worker et le manifeste sont générés par `scripts/pwa-postbuild.mjs`.
+`.github/workflows/pages.yml` lance la vérification des types, les tests, l’export web (`experiments.baseUrl = /familyfit`) et le déploiement sur GitHub Pages. Le service worker et le manifeste sont générés par `scripts/pwa-postbuild.mjs`. `scripts/check-site.mjs` vérifie ensuite le site (`/site/`, `/site/en/`), les pages légales (`/privacy/`, `/support/`, `/terms/`, `/en/privacy/`, `/en/support/`, `/en/terms/`) et l’absence de liens relatifs cassés. La PWA reste à `/familyfit/`. Ce workflow ne publie que depuis `main`.
 
 ## Données de démonstration
 
