@@ -46,8 +46,9 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
   if (req.mode === 'navigate') {
-    // Réseau d'abord pour les pages, repli hors-ligne sur l'app (SPA)
-    e.respondWith(fetch(req).catch(() => caches.match(BASE + '/index.html').then((r) => r || caches.match(BASE + '/'))));
+    // Réseau d'abord. Hors ligne : page demandée si elle est en cache (site, mentions légales),
+    // sinon l'app (SPA). Les URL /familyfit/, /privacy/ et /support/ restent inchangées.
+    e.respondWith(fetch(req).catch(() => caches.match(req).then((hit) => hit || caches.match(BASE + '/index.html').then((r) => r || caches.match(BASE + '/')))));
     return;
   }
   e.respondWith(
